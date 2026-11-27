@@ -40,6 +40,17 @@ public final class NativeSearchModule: NSObject {
         Browsers.newWindow()
     }
 
+    @objc public func showSettings(_ section: String?) {
+        DispatchQueue.main.async {
+            let browser = Browsers.acting
+            if let section {
+                browser.show(InternalPage(.settings, section))
+            } else {
+                browser.tuning = true
+            }
+        }
+    }
+
     static func windowReady(_ window: NSWindow) {
         if window.isMainWindow, let menu = active?.menu { NSApp.mainMenu = menu }
     }
