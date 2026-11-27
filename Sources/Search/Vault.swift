@@ -46,7 +46,13 @@ struct Kept: Identifiable, Equatable, Hashable {
 enum Vault {
     /// What every item of ours is tagged with. A test run tags its own, so a
     /// password saved while trying something never sits among the real ones.
-    private static let label = Store.world.map { "Search (\($0))" } ?? "Search"
+    private static let label = Store.hosted ? Store.displayName : Store.world.map { "Search (\($0))" } ?? "Search"
+
+    private static func scoped(_ query: [String: Any]) -> CFDictionary {
+        var query = query
+        if Store.hosted { query[kSecAttrSecurityDomain as String] = Store.namespace }
+        return query as CFDictionary
+    }
 
     // MARK: - reading
 
@@ -114,7 +120,7 @@ enum Vault {
         ]
         extra.forEach { query[$0] = $1 }
         var out: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        let status = SecItemCopyMatching(scoped(query), &out)
         guard status == errSecSuccess, let rows = out as? [[String: Any]] else {
             // Nothing kept reads as "not found"; anything else is worth a
             // line in the log, because the panel will only say "nothing".
@@ -127,14 +133,14 @@ enum Vault {
     /// One item's secret, by the two things that name it.
     private static func secret(host: String, user: String) -> String? {
         var out: CFTypeRef?
-        let status = SecItemCopyMatching([
+        let status = SecItemCopyMatching(scoped([
             kSecClass as String: kSecClassInternetPassword,
             kSecAttrLabel as String: label,
             kSecAttrServer as String: host,
             kSecAttrAccount as String: user,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
-        ] as CFDictionary, &out)
+        ]), &out)
         guard status == errSecSuccess, let data = out as? Data else {
             if status != errSecItemNotFound { NSLog("Vault: keychain read failed (%d)", status) }
             return nil
@@ -209,13 +215,13 @@ enum Vault {
         ]
         if let used { fields[kSecAttrComment as String] = String(used.timeIntervalSince1970) }
 
-        let status = SecItemUpdate(identity as CFDictionary, fields as CFDictionary)
+        let status = SecItemUpdate(scoped(identity), fields as CFDictionary)
         if status == errSecSuccess { return true }
         guard status == errSecItemNotFound else { return false }
 
         var fresh = identity.merging(fields) { _, new in new }
         fresh[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-        return SecItemAdd(fresh as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(scoped(fresh), nil) == errSecSuccess
     }
 
     /// It was just used to sign in. Lists put it first from now on.
@@ -226,12 +232,12 @@ enum Vault {
     /// Whether the keychain let it go: Remove All… counts only those.
     @discardableResult
     static func forget(host: String, user: String) -> Bool {
-        SecItemDelete([
+        SecItemDelete(scoped([
             kSecClass as String: kSecClassInternetPassword,
             kSecAttrServer as String: host,
             kSecAttrAccount as String: user,
             kSecAttrLabel as String: label,
-        ] as CFDictionary) == errSecSuccess
+        ])) == errSecSuccess
     }
 
     // MARK: - sites that asked not to be asked

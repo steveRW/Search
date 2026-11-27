@@ -51,6 +51,8 @@ def world_from_args():
 
 
 def folder(world):
+    if directory := os.environ.get("SEARCH_DATA_DIRECTORY"):
+        return os.path.abspath(os.path.expanduser(directory))
     if not world:
         return f"{HOME}/Library/Application Support/Search"
     # As Store.world makes the name.

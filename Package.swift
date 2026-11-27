@@ -1,11 +1,14 @@
 // swift-tools-version: 6.0
 import PackageDescription
+import Foundation
+
+let hosted = ProcessInfo.processInfo.environment["SEARCH_NATIVE_MODULE"] == "1"
 
 let package = Package(
     name: "Search",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Search", targets: ["Search"]),
+        hosted ? .library(name: "SearchNative", type: .dynamic, targets: ["Search"]) : .executable(name: "Search", targets: ["Search"]),
         // A developer tools package: downloaded on request, never in the
         // app (build.sh devtools, DevToolsPackages.swift).
         .library(name: "DevToolsLite", type: .dynamic, targets: ["DevToolsLite"]),
@@ -36,13 +39,15 @@ let package = Package(
             exclude: ["package.json"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        .executableTarget(
+        hosted ? .target(
             name: "Search",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/Search",
-            // Same reasoning as the canvas app next door: the whole interface is
-            // main-thread by nature, and Swift 6's strict isolation buys nothing
-            // here but ceremony.
+            swiftSettings: [.swiftLanguageMode(.v5), .define("NATIVE_MODULE")]
+        ) : .executableTarget(
+            name: "Search",
+            dependencies: ["SearchPluginAPI"],
+            path: "Sources/Search",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // Test-only: keeps every window the unit tests make off the screen.

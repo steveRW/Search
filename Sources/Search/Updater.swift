@@ -121,6 +121,7 @@ final class Updater: ObservableObject {
     private var say: ((String) -> Void)?
 
     private init() {
+        guard !Store.hosted else { return }
         // The bundle a swap set aside goes once this process is done with
         // it — see Swap.sweep for why not sooner.
         NotificationCenter.default.addObserver(
@@ -131,6 +132,7 @@ final class Updater: ObservableObject {
     /// At launch, then every hour, quietly. A test run, pointed at its own feed,
     /// checks every time.
     func checkIfDue(then say: @escaping (String) -> Void) {
+        guard !Store.hosted else { return }
         self.say = say
         Swap.sweep()
         // And again every hour for as long as the app is up — a browser that
@@ -179,6 +181,7 @@ final class Updater: ObservableObject {
     /// names, or nil when this is the latest; what becomes of it after that
     /// is said through the line handed to `checkIfDue`.
     func check(then done: @escaping (Release?) -> Void) {
+        guard !Store.hosted else { done(nil); return }
         guard !checking else { return }
         checking = true
         Task { [weak self] in
@@ -440,6 +443,7 @@ private enum Swap {
     }
 
     static func install(_ release: Updater.Release) async throws {
+        guard !Store.hosted else { throw Refused.wrongApp }
         let files = FileManager.default
         // No Team ID on this build means it was signed ad hoc — a development
         // build. Nothing is ever swapped in under an app that could not be
@@ -611,6 +615,7 @@ private enum Swap {
     /// clean one. Only ever a `.old` that is this app; nothing else is ever
     /// deleted here.
     static func sweep() {
+        guard !Store.hosted else { return }
         let plist = aside.appendingPathComponent("Contents/Info.plist")
         guard let data = try? Data(contentsOf: plist),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],

@@ -10,6 +10,16 @@ import WebKit
 // make twice.
 
 enum Store {
+    static let hosted: Bool = {
+        #if NATIVE_MODULE
+        true
+        #else
+        false
+        #endif
+    }()
+    static let namespace = hosted ? (Bundle.main.bundleIdentifier ?? "native.host") + ".browser" + (world.map { ".probe." + $0 } ?? "") : "com.officecommun.search"
+    static let displayName = hosted ? "Native Browser (\(namespace))" : "Search"
+
     /// A run is a test run if it says so, or if it is being run straight out
     /// of the build folder rather than from an installed app. The second half
     /// is not belt and braces: a development build launched from a terminal
@@ -53,6 +63,7 @@ enum Store {
     /// between probes the way the real one does. Wiping the test store is
     /// then as safe as wiping its folder.
     static var websites: WKWebsiteDataStore {
+        if hosted { return WKWebsiteDataStore(forIdentifier: probeStore(4097)) }
         guard testing, !ownContainer else { return .default() }
         return WKWebsiteDataStore(forIdentifier: probeStore(1))
     }
@@ -184,7 +195,7 @@ enum Store {
     /// keeps its own from one run to the next.
     static func probeStore(_ kind: UInt32) -> UUID {
         var hash: UInt32 = 0
-        if let world, world != "test" {
+        if let world = hosted ? namespace : world, world != "test" {
             hash = 2_166_136_261
             for byte in world.utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
         }
@@ -199,6 +210,7 @@ enum Store {
     static let folder: URL = {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if hosted { return support.appendingPathComponent(namespace, isDirectory: true) }
         let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
         if !testing {
             let old = support.appendingPathComponent("Office Browser", isDirectory: true)
@@ -231,6 +243,7 @@ enum Store {
     /// Settings live apart too: a test that changes what the tabs wear or
     /// where the tabs go must not change yours.
     static let settings: UserDefaults = {
+        if hosted { return UserDefaults(suiteName: namespace)! }
         guard testing else {
             carryOver(into: .standard)
             return .standard

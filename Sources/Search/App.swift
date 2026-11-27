@@ -5,8 +5,15 @@ import Combine
 // A window, a row of titles, and a field. Typing an address gets you a page;
 // there is nothing else to learn and nothing else to press.
 
+#if !NATIVE_MODULE
 @main
 struct SearchApp: App {
+    @NSApplicationDelegateAdaptor(Links.self) private var links
+    var body: some Scene { SearchScene() }
+}
+#endif
+
+struct SearchScene: Scene {
     /// The window in front's browser, for the menus (see Windows.swift).
     @StateObject private var front = Front.shared
     /// Your own keys (Settings › Shortcuts): the menus are drawn again when
@@ -18,23 +25,9 @@ struct SearchApp: App {
     @ObservedObject private var icloud = ICloudSync.shared
     /// Only for Help › Search for iPhone…, for now (IPhoneAsk.swift).
     @ObservedObject private var iphoneAsk = IPhoneAskWatch.shared
-    /// Links from other apps, and the Dock icon.
-    @NSApplicationDelegateAdaptor(Links.self) private var links
 
     /// What the menus act on: the window in front's browser.
     private var browser: Browser { front.browser ?? SceneSlot.shared.browser }
-
-    /// A page open on another device, as History's menu lists it.
-    @ViewBuilder
-    private func elsewhere(_ page: DeviceTabs.Page) -> some View {
-        if let url = URL(string: page.url) {
-            Button {
-                browser.open(url, foreground: true)
-            } label: {
-                MenuLine(title: page.title.isEmpty ? Address.withoutWWW(page.url) : page.title, url: url)
-            }
-        }
-    }
 
     init() {
         // AppKit's guess at password fields (#1458): every time a native
@@ -54,7 +47,19 @@ struct SearchApp: App {
         }
     }
 
-    var body: some Scene {
+    private var browserWindow: some Scene {
+        #if NATIVE_MODULE
+        WindowGroup("Search", id: Browsers.sceneID) {
+            SceneRoot(slot: SceneSlot.shared).frame(minWidth: 640, minHeight: 420)
+        }
+        #else
+        Window("Search", id: Browsers.sceneID) {
+            SceneRoot(slot: SceneSlot.shared).frame(minWidth: 640, minHeight: 420)
+        }
+        #endif
+    }
+
+    @SceneBuilder private var configuredWindow: some Scene {
         let _ = Bench.count("app")
         // Where you left it, at the size you left it. SwiftUI saves a
         // window's frame under its id and puts it back before the window
@@ -65,10 +70,7 @@ struct SearchApp: App {
         // shares, and a probe resized for a test once changed the size the
         // real window came back at. The other windows' frames are in
         // windows.json (see Windows.swift).
-        Window("Search", id: Browsers.sceneID) {
-            SceneRoot(slot: SceneSlot.shared)
-                .frame(minWidth: 640, minHeight: 420)
-        }
+        browserWindow
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
         // No event from outside is SwiftUI's to route to this window: a
@@ -80,8 +82,86 @@ struct SearchApp: App {
         // them all itself (application(_:continue:), (_:open:), the URL
         // Apple Event). `python3 Tests/handoff_scene.py`
         .handlesExternalEvents(matching: [])
+    }
+
+    var body: some Scene {
+        #if NATIVE_MODULE
+        configuredWindow
+        #else
+        configuredWindow
         .commands {
             CommandGroup(replacing: .newItem) {
+                SearchMenuContent(section: 0)
+            }
+            CommandGroup(replacing: .printItem) {
+                SearchMenuContent(section: 1)
+            }
+            CommandGroup(after: .pasteboard) {
+                SearchMenuContent(section: 2)
+            }
+            CommandGroup(replacing: .toolbar) {
+                SearchMenuContent(section: 3)
+            }
+            CommandMenu("Tabs") {
+                SearchMenuContent(section: 4)
+            }
+            CommandMenu("Bookmarks") {
+                SearchMenuContent(section: 5)
+            }
+            CommandMenu("History") {
+                SearchMenuContent(section: 6)
+            }
+            // Search › About Search, our own window with a What's New button
+            // (About.swift); then Check for Updates…, as in any Mac app, and
+            // What's New…, this version's card again (idea 968).
+            CommandGroup(replacing: .appInfo) {
+                SearchMenuContent(section: 7)
+            }
+            CommandGroup(after: .appSettings) {
+                SearchMenuContent(section: 8)
+            }
+            QuitAndHelp(iphoneAsk: iphoneAsk.open)
+        }
+        #endif
+    }
+}
+
+
+struct SearchMenuContent: View {
+    let section: Int
+    @ObservedObject private var front = Front.shared
+    @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var profiles = Profiles.shared
+    @ObservedObject private var icloud = ICloudSync.shared
+    @ObservedObject private var iphoneAsk = IPhoneAskWatch.shared
+    private var browser: Browser { front.browser ?? SceneSlot.shared.browser }
+    /// A page open on another device, as History's menu lists it.
+    @ViewBuilder
+    private func elsewhere(_ page: DeviceTabs.Page) -> some View {
+        if let url = URL(string: page.url) {
+            Button {
+                browser.open(url, foreground: true)
+            } label: {
+                MenuLine(title: page.title.isEmpty ? Address.withoutWWW(page.url) : page.title, url: url)
+            }
+        }
+    }
+
+    @ViewBuilder var body: some View {
+        switch section {
+        case 0: section0
+        case 1: section1
+        case 2: section2
+        case 3: section3
+        case 4: section4
+        case 5: section5
+        case 6: section6
+        case 7: section7
+        case 8: section8
+        default: EmptyView()
+        }
+    }
+    @ViewBuilder private var section0: some View {
                 // Another window, with tabs of its own (see Windows.swift).
                 Button("New Window") { Browsers.newWindow() }
                     .shortcut("file.newWindow")
@@ -129,8 +209,8 @@ struct SearchApp: App {
                     .shortcut("file.closeWindow")
                 // A coding agent connected (AgentControl): Stop, one click away.
                 StopAgentMenuItem()
-            }
-            CommandGroup(replacing: .printItem) {
+    }
+    @ViewBuilder private var section1: some View {
                 Button("Share…") { browser.share() }
                     .shortcut("file.share")
                     .disabled(!(browser.active?.isWeb ?? false))
@@ -143,8 +223,8 @@ struct SearchApp: App {
                 Button("Print…") { browser.printPage() }
                     .shortcut("file.print")
                     .disabled(!(browser.active?.isWeb ?? false))
-            }
-            CommandGroup(after: .pasteboard) {
+    }
+    @ViewBuilder private var section2: some View {
                 // As Safari's: what ⇧⌘V already does while you type, said
                 // in the menu (idea 814).
                 Button("Paste and Match Style") { Browser.pasteMatchingStyle() }
@@ -189,8 +269,8 @@ struct SearchApp: App {
                         set: { browser.prefs.inlinePredictions = $0 }
                     ))
                 }
-            }
-            CommandGroup(replacing: .toolbar) {
+    }
+    @ViewBuilder private var section3: some View {
                 Toggle("Show Tabs in Sidebar", isOn: Binding(
                     get: { browser.prefs.sidebar },
                     set: { _ in browser.toggleSidebar() }
@@ -322,8 +402,8 @@ struct SearchApp: App {
                     (NSApp.keyWindow ?? browser.window)?.toggleFullScreen(nil)
                 }
                 .keyboardShortcut("f", modifiers: [.control, .command])
-            }
-            CommandMenu("Tabs") {
+    }
+    @ViewBuilder private var section4: some View {
                 Button("Back") { browser.back() }
                     .shortcut("tabs.back")
                     .disabled(browser.active?.canGoBack != true)
@@ -422,8 +502,8 @@ struct SearchApp: App {
                     .disabled(browser.tabs.count < 2)
                 Button("Stop Sound in Tab") { browser.pauseMedia() }
                     .shortcut("tabs.mute")
-            }
-            CommandMenu("Bookmarks") {
+    }
+    @ViewBuilder private var section5: some View {
                 Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
                     .shortcut("bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
@@ -441,8 +521,8 @@ struct SearchApp: App {
                 .shortcut("bookmarks.bar")
                 // The bookmarks themselves follow, put in by AppKit (see
                 // BookmarkMenu in Bookmarks.swift).
-            }
-            CommandMenu("History") {
+    }
+    @ViewBuilder private var section6: some View {
                 Section("Recently Visited") {
                     RecentlyVisited(browser: browser, menu: browser.recentMenu)
                 }
@@ -502,27 +582,22 @@ struct SearchApp: App {
                     .shortcut("history.clearData")
                 Button("Clear History") { browser.clearHistory() }
                     .shortcut("history.clear")
-            }
-            // Search › About Search, our own window with a What's New button
-            // (About.swift); then Check for Updates…, as in any Mac app, and
-            // What's New…, this version's card again (idea 968).
-            CommandGroup(replacing: .appInfo) {
+    }
+    @ViewBuilder private var section7: some View {
                 Button("About Search") { AboutWindow.show() }
                 UpdateMenuItem()
                 Button("What's New…") { WhatsNew.showAgain(in: browser) }
                     .disabled(WhatsNew.current == nil)
-            }
-            CommandGroup(after: .appSettings) {
+    }
+    @ViewBuilder private var section8: some View {
                 Button("Settings…") { browser.tuning = true }
                     .shortcut("app.settings")
                 Button("Welcome…") { browser.welcoming = true }
                     .shortcut("app.welcome")
                 Button("Passwords…") { browser.managing = true }
                     .shortcut("app.passwords")
-            }
-            QuitAndHelp(iphoneAsk: iphoneAsk.open)
-        }
     }
+
 }
 
 /// Quit Search, which can ask first (Settings › General), and Help. One
@@ -533,7 +608,7 @@ private struct QuitAndHelp: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appTermination) {
-            Button("Quit Search") {
+            Button(Store.hosted ? "Quit \(ProcessInfo.processInfo.processName)" : "Quit Search") {
                 if Links.shouldQuit() { NSApp.terminate(nil) }
             }
             .keyboardShortcut("q", modifiers: .command)
@@ -1483,6 +1558,9 @@ struct ContentView: View {
     private func setUp(_ window: NSWindow) {
         held.window = window
         dress(window)
+        #if NATIVE_MODULE
+        if #available(macOS 26.0, *) { NativeSearchModule.windowReady(window) }
+        #endif
         if let tab = browser.active { WindowTitle.set(tab, in: window) }
     }
 

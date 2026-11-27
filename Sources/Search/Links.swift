@@ -121,11 +121,13 @@ final class Links: NSObject, NSApplicationDelegate {
         // out directly: making a store happens to ask for it early on
         // macOS 15.4, but on 14 the first update check can beat it.
         MainActor.assumeIsolated { PerfLog.install(); _ = BrowserProxy.shared }
+        #if !NATIVE_MODULE
         Links.watchForTrouble()
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handle(getURL:reply:)),
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
         )
+        #endif
         Links.watchShowing()
         // A test run takes no links from outside (see handle), so it is
         // handed one this way to launch with, taken where the Apple Event
