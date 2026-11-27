@@ -165,7 +165,7 @@ enum Browsers {
     /// new one, with one empty tab, in the space of the window in front.
     static func newWindow() {
         if bringBack() { return }
-        if let kept = all.first(where: { !$0.isOpen && !$0.tucked }) {
+        if let kept = all.first(where: { !$0.isOpen && !$0.tucked && !$0.transientWindow }) {
             show(kept)
             return
         }
@@ -271,7 +271,7 @@ enum Browsers {
     }
 
     /// A window around `browser`, made here rather than by SwiftUI.
-    static func open(_ browser: Browser, frame: NSRect?) {
+    static func open(_ browser: Browser, frame: NSRect?, present: Bool = true) {
         let popup = browser.isPopup
         let host: NSView
         if popup {
@@ -335,6 +335,7 @@ enum Browsers {
             away.append(window)
             return
         }
+        guard present else { return }
         window.makeKeyAndOrderFront(nil)
         // The window just opened is the one in front from now on. Its own
         // didBecomeKey goes by before its view knows its window (WindowSetup
@@ -581,7 +582,7 @@ enum Browsers {
     private static var file: URL { Store.file("windows.json") }
 
     /// The windows that are written down, oldest first: popups never come back.
-    static var saved: [Browser] { all.filter { !$0.isPopup } }
+    static var saved: [Browser] { all.filter { !$0.isPopup && !$0.transientWindow } }
 
     /// windows.json: the oldest window's frame and space first, then every
     /// other window whole.

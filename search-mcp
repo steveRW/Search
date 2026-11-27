@@ -60,7 +60,7 @@ def folder(world):
     return f"{HOME}/Library/Application Support/Search ({'test' if world in ('', '1') else world})"
 
 
-SOCKET = f"{folder(world_from_args())}/Agent/agent.sock"
+SOCKET = os.environ.get("SEARCH_AGENT_SOCKET") or f"{folder(world_from_args())}/Agent/agent.sock"
 
 
 def yours(path):

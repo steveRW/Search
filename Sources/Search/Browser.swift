@@ -3151,6 +3151,7 @@ final class Browser: NSObject, ObservableObject {
     private(set) var retired = false
     /// Its window is there to be seen — on screen, or behind a hidden app.
     /// Not one tucked behind another profile's.
+    var transientWindow = false
     var isOpen: Bool { window != nil && !shut && !tucked }
     /// Its window fills the screen. macOS takes the window's buttons away
     /// then, so the room kept for them at the top goes too (idea 184).

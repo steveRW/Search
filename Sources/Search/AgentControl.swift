@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import WebKit
+import CryptoKit
 
 // A coding agent on this Mac — Claude Code, Codex — using the window you
 // already have open, when you let it.
@@ -457,7 +458,13 @@ final class AgentControl: ObservableObject {
 
     /// In a folder of its own beside the session file, 0700 and this
     /// user's: a test world's is its own.
-    static var folder: URL { Store.file("Agent") }
+    static var folder: URL {
+        guard Store.hosted else { return Store.file("Agent") }
+        // Hosted bundle/profile names can exceed sockaddr_un's path limit.
+        let key = SHA256.hash(data: Data(Store.namespace.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Native Browser Agent/\(key)")
+    }
     static var socket: URL { folder.appendingPathComponent("agent.sock") }
     /// Past this much unsent, a client isn't reading, and is let go.
     static let most = 64 << 20
@@ -474,6 +481,7 @@ final class AgentControl: ObservableObject {
 
     /// The one connection there is, asking or allowed.
     @Published private(set) var session: AgentSession?
+    weak var preferredBrowser: Browser?
     private(set) var running = false
     private var listener: Int32 = -1
     private var accepting: DispatchSourceRead?
@@ -949,6 +957,11 @@ final class AgentControl: ObservableObject {
             if !trust.requirements(for: session.client).isEmpty {
                 Self.log.notice("\(session.client, privacy: .public) is remembered, but what started it didn't pass: asking")
             }
+            if let browser = session.browser, browser === preferredBrowser, browser.window?.isVisible == false {
+                // A hosted automation window stays hidden except when its
+                // native consent question needs the person's attention.
+                Browsers.show(browser)
+            }
             return
         }
         session.auto = true
@@ -1071,7 +1084,7 @@ final class AgentControl: ObservableObject {
         if verb == "hello" {
             session.greeted = true
             session.client = AgentRules.clientName(request["client"])
-            session.browser = Browsers.all.first { $0.window?.isKeyWindow == true } ?? Browsers.primary
+            session.browser = preferredBrowser ?? Browsers.all.first { $0.window?.isKeyWindow == true } ?? Browsers.primary
             guard session.browser != nil else {
                 refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
                 end(session, "no window")
