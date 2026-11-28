@@ -114,6 +114,9 @@ enum Session {
     }
 
     static func erase(space: UUID) {
+        #if NATIVE_MODULE
+        MainActor.assumeIsolated { PersonalWorkspaces.remove(space) }
+        #endif
         guard space != Space.firstID else { return }
         try? FileManager.default.removeItem(at: file(space))
     }

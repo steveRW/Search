@@ -829,6 +829,9 @@ extension Browser {
         // The first space's session is the one there was before spaces:
         // emptied rather than removed.
         if id == Space.firstID {
+            #if NATIVE_MODULE
+            PersonalWorkspaces.remove(id)
+            #endif
             Session.write(now: true, space: id, Session.Shape(tabs: [], active: 0))
         } else {
             Session.erase(space: id)

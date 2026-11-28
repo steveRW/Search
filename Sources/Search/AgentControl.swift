@@ -1084,7 +1084,11 @@ final class AgentControl: ObservableObject {
         if verb == "hello" {
             session.greeted = true
             session.client = AgentRules.clientName(request["client"])
+            #if NATIVE_MODULE
+            session.browser = preferredBrowser
+            #else
             session.browser = preferredBrowser ?? Browsers.all.first { $0.window?.isKeyWindow == true } ?? Browsers.primary
+            #endif
             guard session.browser != nil else {
                 refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
                 end(session, "no window")

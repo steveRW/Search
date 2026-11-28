@@ -3182,6 +3182,7 @@ final class Browser: NSObject, ObservableObject {
     /// Whether its rows are the session files' — the oldest window's — or
     /// its own line in windows.json.
     private(set) var usesFiles = false
+    private var recallingWorkspace = false
     /// Whether it has taken in the open tabs every window lists, and says
     /// its own to the others (see Twins.swift); and whether it is about to.
     var twinsJoined = false
@@ -3194,8 +3195,9 @@ final class Browser: NSObject, ObservableObject {
 
     /// `record`: another window's, from windows.json or ⇧⌘T, or a new
     /// window's, empty.
-    init(record: WindowRecord?, websitePopup: Bool = false) {
+    init(record: WindowRecord?, websitePopup: Bool = false, recallingWorkspace: Bool = false) {
         self.websitePopup = websitePopup
+        self.recallingWorkspace = recallingWorkspace
         // The profile of the space the window shows: the one it was in, or
         // the space the app was last in, for the first window.
         let shown = record?.space ?? Store.settings.string(forKey: "space.current").flatMap(UUID.init) ?? Space.firstID
@@ -3217,7 +3219,7 @@ final class Browser: NSObject, ObservableObject {
         // The session files of a profile are its oldest window's: the first
         // window's, and a window of a profile no open window is in.
         // A pop-up window never holds a profile's session files.
-        usesFiles = !websitePopup && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
+        usesFiles = !websitePopup && !recallingWorkspace && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
         if first {
             Spaces.seedHistories()
             Shield.shared.enabled = prefs.shielded
@@ -4434,6 +4436,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func writeRow(_ space: UUID, _ shape: Session.Shape, now: Bool) {
+        #if NATIVE_MODULE
+        PersonalWorkspaces.checkpoint(self, space: space, row: shape, now: now)
+        #endif
         if usesFiles {
             Session.write(now: now, space: space, shape)
         } else {
@@ -4480,7 +4485,7 @@ final class Browser: NSObject, ObservableObject {
     /// profile's session files, every space's — an empty row where it has
     /// none, or the closed window's would come back there.
     func takeFiles() {
-        guard !usesFiles else { return }
+        guard !usesFiles, !recallingWorkspace else { return }
         let rows = allRows()
         usesFiles = true
         for space in spaces {

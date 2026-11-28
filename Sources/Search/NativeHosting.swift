@@ -12,6 +12,7 @@ public final class NativeSearchModule: NSObject {
     private var menu: NSMenu?
 
     private var automationBrowser: Browser?
+    private var requestedLayoutWorkspace: UUID?
 
     private func initialize() {
         Self.active = self
@@ -24,6 +25,33 @@ public final class NativeSearchModule: NSObject {
             links.applicationDidFinishLaunching(notification)
             menu = NativeSearchMenus.build()
         }
+    }
+
+    @objc public func listLayoutWorkspaces() -> NSArray {
+        PersonalWorkspaces.list() as NSArray
+    }
+
+    @objc public func captureLayoutWorkspace() -> NSDictionary? {
+        PersonalWorkspaces.captureCurrent().map { $0 as NSDictionary }
+    }
+
+    @objc public func activateLayoutWorkspace(_ identifier: NSString) -> NSNumber {
+        guard let id = UUID(uuidString: identifier as String), PersonalWorkspaces.contains(id) else {
+            requestedLayoutWorkspace = nil
+            return false
+        }
+        initialize()
+        requestedLayoutWorkspace = id
+        // Finish Search's cold-start window ordering before making this window key.
+        DispatchQueue.main.async { [weak self] in
+            guard self?.requestedLayoutWorkspace == id else { return }
+            PersonalWorkspaces.activate(id)
+        }
+        return true
+    }
+
+    @objc public func cancelLayoutActivation() {
+        requestedLayoutWorkspace = nil
     }
 
     @objc public func show() {

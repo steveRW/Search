@@ -154,6 +154,9 @@ enum Browsers {
         if !browser.tucked, let window = browser.window, window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
         browser.shut = false
         Front.shared.set(browser)
+        #if NATIVE_MODULE
+        PersonalWorkspaces.focused(browser)
+        #endif
         Spaces.current = browser.spaceID
         if #available(macOS 15.4, *) { Extensions.shared.focused(browser) }
     }
@@ -497,6 +500,9 @@ enum Browsers {
     }
 
     private static func retire(_ browser: Browser, remembered: Bool = true) {
+        #if NATIVE_MODULE
+        PersonalWorkspaces.flush(browser)
+        #endif
         let wasPrimary = browser === primary
         // Its profile's session files: to another window of the profile, or
         // kept as they are for the next one (see Profiles.swift).
@@ -652,7 +658,7 @@ enum Browsers {
         // you were in on screen, the others tucked behind it.
         let merging = OneWindow.on
         if merging, let primary { primary.mergeID = records[0].merge }
-        for record in records.dropFirst() {
+        for record in records.dropFirst() where !all.contains(where: { $0.record.id == record.id }) {
             let browser = Browser(record: record)
             if merging, let merge = record.merge {
                 browser.mergeID = merge
@@ -679,7 +685,12 @@ enum Browsers {
 
     /// Quitting: every window written, now.
     static func flush() {
-        for browser in all { browser.flushSession() }
+        for browser in all {
+            browser.flushSession()
+            #if NATIVE_MODULE
+            PersonalWorkspaces.flush(browser)
+            #endif
+        }
         save(now: true)
         // A visit or an icon from the last second or so, still waiting to be
         // written.
