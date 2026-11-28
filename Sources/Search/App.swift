@@ -1808,6 +1808,7 @@ struct ContentView: View {
 
     /// Whether a key is this window's to act on.
     private func mine(_ event: NSEvent) -> Bool {
+        guard Self.permitsHostedBrowserKeys(event) else { return false }
         if let window = event.window, let owner = Browsers.browser(for: window) {
             // Popup hosts have no ContentView monitor of their own: a window
             // behind takes their keys. Not `acting`, which is the popup
@@ -1816,6 +1817,23 @@ struct ContentView: View {
             return owner.isPopup ? ContentView.popupKeys === browser : window === self.window
         }
         return Browsers.acting === browser
+    }
+
+    /// The embedded browser shares an application with EP and Files. Its
+    /// front-browser fallback is only safe for browser windows and their
+    /// attached panels, never for an unrelated window in the host process.
+    static func permitsHostedBrowserKeys(_ event: NSEvent, hosted: Bool = Store.hosted) -> Bool {
+        guard hosted else { return true }
+        // EP owns the conventional Settings shortcut in every hosted window.
+        if event.type == .keyDown,
+           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           event.charactersIgnoringModifiers == "," { return false }
+        var candidate = event.window ?? NSApp.keyWindow
+        while let window = candidate {
+            if Browsers.browser(for: window) != nil || LittleWindow.owning(window) != nil { return true }
+            candidate = window.sheetParent ?? window.parent
+        }
+        return false
     }
 
     /// The page a key goes to, if it fills the screen: one WebKit has in its
