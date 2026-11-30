@@ -547,7 +547,7 @@ extension Browser {
         // With a button per space there is no dot to say it: at the bottom.
         if !arrivedQuietly(at: id), prefs.showsSpaceButtons || folded && !peeking
             || SideBar.doorsUp(prefs, width: prefs.columnWidth, fullScreen: fullScreen, spaces: SpaceButtons.count(prefs, spaces)) {
-            announce(space.name)
+            announce(space.name, spaceName: true)
         }
     }
 
@@ -965,7 +965,7 @@ struct SpaceDot: View {
         .overlay(alignment: browser.prefs.sidebar ? .bottomLeading : .leading) {
             if let named {
                 Text(named)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: browser.prefs.sidebar && browser.prefs.roomyTabs ? browser.prefs.sideTitle : 11.5, weight: .medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .fixedSize()

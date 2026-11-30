@@ -118,17 +118,25 @@ final class PinFolderColumnTests: XCTestCase {
     func testAFolderRowIsAsTallAsATabRow() async throws {
         let browser = makeBrowser()
         let (_, two, three, _) = try pinned(browser)
-        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Working files", holding: two, rename: false))
         browser.movePin(three, into: work)
+        browser.prefs.usesTabGroups = true
+        let regular = try XCTUnwrap(browser.tabs.last)
+        regular.restore(url: URL(string: "https://guide.example/")!, title: "Planning guide")
+        let group = browser.addTabGroup(containing: regular)
+        browser.renameTabGroup(group, to: "Project planning")
+        browser.editingGroupID = nil
+        browser.newTab()
+        browser.tabs.last?.restore(url: URL(string: "https://draft.example/")!, title: "Daily draft")
         let roomy = browser.prefs.roomyTabs
         defer { browser.prefs.roomyTabs = roomy }
         for on in [false, true] {
             browser.prefs.roomyTabs = on
             SideBar.drawnPinFrames = [:]
             let width = Double(browser.prefs.columnWidth)
-            let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 360))
+            let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 430))
             host.appearance = NSAppearance(named: .aqua)
-            host.frame = NSRect(x: 0, y: 0, width: width, height: 360)
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 430)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
@@ -140,6 +148,9 @@ final class PinFolderColumnTests: XCTestCase {
             let pin = try XCTUnwrap(SideBar.drawnPinFrames[two.id])
             XCTAssertEqual(folder.height, browser.prefs.sideRow, "roomier \(on)")
             XCTAssertEqual(folder.height, pin.height, "roomier \(on)")
+            let font = NSFont.systemFont(ofSize: browser.prefs.sideTitle, weight: .medium)
+            XCTAssertLessThan(ceil(font.ascender - font.descender + font.leading), GroupHeading.height,
+                              "The group heading has room for the full label line")
             if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
                let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                 host.cacheDisplay(in: host.bounds, to: picture)

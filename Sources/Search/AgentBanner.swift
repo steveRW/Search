@@ -150,7 +150,7 @@ private struct AgentStatusFace: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(session.client)
-                .font(.system(size: prefs.sideTitle))
+                .font(.system(size: prefs.sideNoticeTitle))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
