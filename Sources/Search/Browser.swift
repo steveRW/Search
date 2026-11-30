@@ -2829,6 +2829,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// A line that rises from the bottom, says one thing, and leaves.
     @Published private(set) var announcement: String?
+    private(set) var announcementIsSpaceName = false
     /// The file a "Saved …" line is about: clicked, the line shows it in
     /// the Finder, and it stays long enough to be clicked.
     @Published private(set) var announcedFile: URL?
@@ -2893,12 +2894,13 @@ final class Browser: NSObject, ObservableObject {
     /// a short fade, which moves nothing.
     static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
 
-    func announce(_ text: String, file: URL? = nil) {
+    func announce(_ text: String, file: URL? = nil, spaceName: Bool = false) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
         // One already up takes the new words at once.
         withAnimation(announcement == nil ? Browser.lineMotion : nil) {
+            announcementIsSpaceName = spaceName
             announcement = text
             announcedFile = file
         }

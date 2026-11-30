@@ -1342,7 +1342,8 @@ struct ContentView: View {
                         .foregroundStyle(Palette.muted)
                 }
             }
-                .font(.system(size: 12))
+                .font(.system(size: browser.announcementIsSpaceName && browser.prefs.sidebar && browser.prefs.roomyTabs
+                              ? browser.prefs.sideTitle : 12))
                 .contentShape(Capsule())
                 .onTapGesture {
                     if let file = browser.announcedFile { NSWorkspace.shared.activateFileViewerSelecting([file]) }
