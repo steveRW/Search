@@ -13,6 +13,7 @@ public final class NativeSearchModule: NSObject {
 
     private var automationBrowser: Browser?
     private var requestedLayoutWorkspace: UUID?
+    private var hostedQuitTask: Task<Void, Never>?
 
     private func initialize() {
         Self.active = self
@@ -149,12 +150,40 @@ public final class NativeSearchModule: NSObject {
 
     @objc public func moduleMenu() -> NSMenu? { menu }
 
-    @objc public func terminationReply() -> NSNumber {
-        NSNumber(value: links.applicationShouldTerminate(NSApp).rawValue)
+    // The hosted process, not Search, owns termination. The completion
+    // token is single-use and is invalidated by the host on cancellation.
+    @objc public func prepareTermination(_ completion: NSObject) -> NSNumber {
+        hostedQuitTask?.cancel()
+        hostedQuitTask = nil
+        guard representation != nil, Browser.cancelAllFileImports() else {
+            return NSNumber(value: NSApplication.TerminateReply.terminateNow.rawValue)
+        }
+        hostedQuitTask = Task { @MainActor in
+            let until = Date().addingTimeInterval(5)
+            while Browser.hasActiveFileImports, Date() < until, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled else { return }
+            hostedQuitTask = nil
+            // Unlike the standalone timeout, a hosted readiness decision
+            // must fail closed if imports have not actually settled.
+            completion.perform(NSSelectorFromString("resolve:"), with: NSNumber(value: !Browser.hasActiveFileImports))
+        }
+        return NSNumber(value: NSApplication.TerminateReply.terminateLater.rawValue)
+    }
+
+    @objc public func validateTermination() -> NSNumber {
+        NSNumber(value: representation == nil || !Browser.hasActiveFileImports)
+    }
+
+    @objc public func commitTermination() {
+        if representation != nil { Browsers.quitting = true }
     }
 
     @objc public func cancelTermination() {
-        Browsers.quitting = false
+        hostedQuitTask?.cancel()
+        hostedQuitTask = nil
+        if representation != nil { Browsers.quitting = false }
     }
 
     @objc public func terminate() {
